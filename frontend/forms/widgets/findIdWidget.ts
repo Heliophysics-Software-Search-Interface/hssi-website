@@ -342,6 +342,16 @@ export class AuthorIdentifierWidget extends FindIdWidget {
 	}
 
 	/**
+	 * Matches the mode to the row's `is_organization` when the row has no
+	 * identifier to tell by. Overrides `Widget.onRowFilled`.
+	 */
+	override onRowFilled(row: JSONObject): void {
+		if (!this.isOrgCheckbox || this.getInputValue()) return;
+		if (row.is_organization) this.switchToRorMode("");
+		else this.switchToOrcidMode();
+	}
+
+	/**
 	 * Also builds the checkbox and switches mode as the user types a ROR or
 	 * ORCID URL; in organization mode, non-ROR values are marked invalid.
 	 * Overrides `Widget.initialize`.

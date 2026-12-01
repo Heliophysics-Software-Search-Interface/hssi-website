@@ -247,6 +247,50 @@ class PersonRowTests(SharedRowTestCase):
 				self.assertEqual(list(self.software.authors.all()), [person])
 				self.assertEqual(Person.objects.count(), people_before)
 
+	def test_bare_ror_link_marks_unidentified_current_author_as_organization(self):
+		amgeo = Person.objects.create(given_name="AMGeO", family_name="Collaboration")
+		self.software.authors.set([amgeo])
+		people_before = Person.objects.count()
+
+		response = self._patch({"authors": [
+			{"givenName": "AMGeO", "familyName": "Collaboration", "identifier": "https://ror.org/"},
+		]})
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+		amgeo.refresh_from_db()
+		self.assertTrue(amgeo.is_organization)
+		self.assertIsNone(amgeo.identifier)
+		self.assertEqual(list(self.software.authors.all()), [amgeo])
+		self.assertEqual(Person.objects.count(), people_before)
+
+	def test_ror_id_attaches_to_organization_marked_by_the_bare_link(self):
+		amgeo = Person.objects.create(given_name="AMGeO", family_name="Collaboration", identifier="https://ror.org/")
+		self.software.authors.set([amgeo])
+		ror = "https://ror.org/02ttsq026"
+
+		response = self._patch({"authors": [
+			{"givenName": "AMGeO", "familyName": "Collaboration", "identifier": ror},
+		]})
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+		amgeo.refresh_from_db()
+		self.assertEqual(amgeo.identifier, ror)
+		self.assertEqual(list(self.software.authors.all()), [amgeo])
+
+	def test_bare_ror_link_marks_blank_given_author_as_organization(self):
+		"""The author keeps an identifier of its own, which the bare ROR link doesn't replace."""
+		citation = "https://github.com/example/team/blob/main/CITATION.cff"
+		team = Person.objects.create(family_name="SolarSoft", identifier=citation)
+		self.software.authors.set([team])
+
+		response = self._patch({"authors": [{"familyName": "SolarSoft", "identifier": "https://ror.org/"}]})
+
+		self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+		team.refresh_from_db()
+		self.assertTrue(team.is_organization)
+		self.assertEqual(team.identifier, citation)
+		self.assertEqual(list(self.software.authors.all()), [team])
+
 	def test_identifier_attaches_across_a_different_split(self):
 		person = Person.objects.create(given_name="Maria de", family_name="Souza", identifier="")
 		self.software.authors.set([person])
@@ -550,6 +594,22 @@ class PersonSelectorTests(SharedRowTestCase):
 			"identifier": self.ORCID,
 			**fields,
 		}
+
+	def test_bare_ror_link_marks_selected_person_as_organization(self):
+		"""The selected person keeps an identifier of its own, which the bare ROR link doesn't replace."""
+		citation = "https://github.com/sunpy/sunpy/blob/main/CITATION.cff"
+		sunpy = Person.objects.create(given_name="SunPy", family_name="Community", identifier=citation)
+		response = self._patch({"authors": [{
+			"personId": str(sunpy.pk),
+			"givenName": "SunPy",
+			"familyName": "Community",
+			"identifier": "https://ror.org/",
+		}]})
+		self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+		sunpy.refresh_from_db()
+		self.assertTrue(sunpy.is_organization)
+		self.assertEqual(sunpy.identifier, citation)
+		self.assertEqual(list(self.software.authors.all()), [sunpy])
 
 	def test_adds_and_enriches_shared_person_in_one_patch(self):
 		people_before = Person.objects.count()
@@ -1417,7 +1477,8 @@ class SoftwareDateModifiedTests(TestCase):
 class BareRorOrganizationAuthorTests(TestCase):
 	"""
 	The form's "Is Organization" checkbox submits the bare ROR link for an
-	organization author with no ROR ID, so that link must not merge different
+	organization author with no ROR ID. The link marks the Person as an
+	organization without being stored, and must not merge different
 	organizations into one Person.
 	"""
 
@@ -1449,7 +1510,8 @@ class BareRorOrganizationAuthorTests(TestCase):
 		xyz = self._parse("XYZ Consortium")
 		self.assertNotEqual(amgeo.pk, xyz.pk)
 		self.assertEqual(xyz.fullName, "XYZ Consortium")
-		self.assertEqual(xyz.identifier, self.BARE_ROR)
+		self.assertTrue(xyz.is_organization)
+		self.assertIsNone(xyz.identifier)
 
 	def test_form_still_matches_a_real_identifier(self):
 		ror = "https://ror.org/02ttsq026"
@@ -1461,12 +1523,31 @@ class BareRorOrganizationAuthorTests(TestCase):
 
 		response = self._submit("First Org Software", amgeo, xyz)
 		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-		organizations = Person.objects.filter(identifier=self.BARE_ROR)
+		organizations = Person.objects.filter(is_organization=True)
 		self.assertEqual(
-			sorted(person.fullName for person in organizations),
-			["AMGeO Collaboration", "XYZ Consortium"],
+			sorted((person.fullName, person.identifier) for person in organizations),
+			[("AMGeO Collaboration", None), ("XYZ Consortium", None)],
 		)
 
 		response = self._submit("Second Org Software", amgeo)
 		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-		self.assertEqual(Person.objects.filter(identifier=self.BARE_ROR).count(), 2)
+		self.assertEqual(Person.objects.filter(is_organization=True).count(), 2)
+
+		software = Software.objects.get(software_name="Second Org Software")
+		VerifiedSoftware.create_verified(software)
+		author = APIClient().get(f"/api/view/software/{software.id}/").json()["authors"][0]
+		self.assertEqual([author["isOrganization"], author["identifier"]], [True, None])
+
+	def test_bare_ror_link_is_never_stored(self):
+		for link in ("https://ror.org", "http://www.ror.org/", "HTTPS://ROR.ORG/"):
+			with self.subTest(link=link):
+				person = Person.objects.create(given_name="XYZ", family_name="Consortium", identifier=link)
+				self.assertTrue(person.is_organization)
+				self.assertIsNone(person.identifier)
+
+	def test_ror_identifier_marks_an_organization(self):
+		ncar = Person.objects.create(family_name="NCAR", identifier="https://ror.org/05cvfcr44")
+		ada = Person.objects.create(given_name="Ada", family_name="Lovelace", identifier="https://orcid.org/0000-0002-1825-0097")
+		self.assertTrue(ncar.is_organization)
+		self.assertEqual(ncar.identifier, "https://ror.org/05cvfcr44")
+		self.assertFalse(ada.is_organization)

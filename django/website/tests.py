@@ -529,6 +529,14 @@ class SoftwareDetailJsonLdTests(TestCase):
 			},
 		}])
 
+	def test_organization_author_without_given_name_has_no_leading_space(self):
+		hao = Person.objects.create(
+			family_name="NCAR High Altitude Observatory", identifier="https://ror.org/03773p874",
+		)
+		software = self._publish_software(software_name="TIEGCM")
+		software.authors.add(hao)
+		self.assertEqual(self._jsonld(software)["author"]["@list"][0]["name"], "NCAR High Altitude Observatory")
+
 
 class SoftwareApiSlugLookupTests(TestCase):
 	"""Slug-keyed lookups on /api/view/ and /api/data/ resolve or 404."""

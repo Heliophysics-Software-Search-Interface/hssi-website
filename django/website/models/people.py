@@ -41,7 +41,7 @@ class Person(HssiModel):
 		Given and family name joined by a space; setting it splits on the first
 		word.
 		"""
-		return f"{self.given_name} {self.family_name}"
+		return f"{self.given_name} {self.family_name}".strip()
 
 	@fullName.setter
 	def fullName(self, value: str):

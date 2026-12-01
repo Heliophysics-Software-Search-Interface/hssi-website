@@ -1412,3 +1412,61 @@ class SoftwareDateModifiedTests(TestCase):
 		self._admin_save(request, model_admin, form_class, data, self.software)
 		self.assertIsNotNone(self.software.date_modified)
 		self.assertEqual(list(self.software.authors.all()), [grace, ada])
+
+
+class BareRorOrganizationAuthorTests(TestCase):
+	"""
+	The form's "Is Organization" checkbox submits the bare ROR link for an
+	organization author with no ROR ID, so that link must not merge different
+	organizations into one Person.
+	"""
+
+	BARE_ROR = "https://ror.org/"
+
+	def _parse(self, name: str, identifier: str = BARE_ROR) -> Person:
+		from .data_parser import parse_person
+		from .forms.names import (
+			FIELD_AUTHORS, FIELD_AUTHORIDENTIFIER,
+			FIELD_AUTHORAFFILIATION, FIELD_AUTHORAFFILIATIONIDENTIFIER,
+		)
+		return parse_person(
+			{FIELD_AUTHORS: name, FIELD_AUTHORIDENTIFIER: identifier},
+			FIELD_AUTHORS, FIELD_AUTHORIDENTIFIER,
+			FIELD_AUTHORAFFILIATION, FIELD_AUTHORAFFILIATIONIDENTIFIER,
+		)
+
+	def _submit(self, software_name: str, *authors: dict):
+		return APIClient().post("/api/submission/", data=[{
+			"submitter": [{"email": "ada@example.com", "person": {"givenName": "Ada", "familyName": "Lovelace"}}],
+			"softwareName": software_name,
+			"codeRepositoryUrl": f"https://github.com/example/{software_name.lower().replace(' ', '-')}",
+			"authors": list(authors),
+			"description": "A description.",
+		}], format="json")
+
+	def test_form_keeps_bare_ror_organizations_apart(self):
+		amgeo = self._parse("AMGeO Collaboration")
+		xyz = self._parse("XYZ Consortium")
+		self.assertNotEqual(amgeo.pk, xyz.pk)
+		self.assertEqual(xyz.fullName, "XYZ Consortium")
+		self.assertEqual(xyz.identifier, self.BARE_ROR)
+
+	def test_form_still_matches_a_real_identifier(self):
+		ror = "https://ror.org/02ttsq026"
+		self.assertEqual(self._parse("CU Boulder", ror).pk, self._parse("CU Boulder", ror).pk)
+
+	def test_api_keeps_bare_ror_organizations_apart_and_reuses_the_same_one(self):
+		amgeo = {"givenName": "AMGeO", "familyName": "Collaboration", "identifier": self.BARE_ROR}
+		xyz = {"givenName": "XYZ", "familyName": "Consortium", "identifier": self.BARE_ROR}
+
+		response = self._submit("First Org Software", amgeo, xyz)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+		organizations = Person.objects.filter(identifier=self.BARE_ROR)
+		self.assertEqual(
+			sorted(person.fullName for person in organizations),
+			["AMGeO Collaboration", "XYZ Consortium"],
+		)
+
+		response = self._submit("Second Org Software", amgeo)
+		self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+		self.assertEqual(Person.objects.filter(identifier=self.BARE_ROR).count(), 2)

@@ -24,6 +24,7 @@ from ..vocab import (
 	ProgrammingLanguage, Region, RepoStatus,
 )
 from .util import HssiSerializer
+from ...util import is_bare_ror
 
 
 # Every snake-case key accepted by the user-view payload. Keys outside this
@@ -268,7 +269,15 @@ class SubmissionSerializer(HssiSerializer):
 		if identifier:
 			identifier = self._validate_url(self._strip_string(identifier))
 			name_words = _name_words(given_name, family_name)
-			person = Person.objects.filter(identifier=identifier).first()
+			if is_bare_ror(identifier):
+				# Every organization author without a ROR ID shares the bare ROR
+				# link, so it only identifies an author together with the name.
+				person = next((
+					p for p in Person.objects.filter(identifier=identifier)
+					if _name_words(p.given_name, p.family_name) == name_words
+				), None)
+			else:
+				person = Person.objects.filter(identifier=identifier).first()
 			if person is None and updating is not None:
 				unidentified = updating.authors.filter(Q(identifier__isnull=True) | Q(identifier=""))
 				matches = [p for p in unidentified if _name_words(p.given_name, p.family_name) == name_words]
@@ -347,7 +356,10 @@ class SubmissionSerializer(HssiSerializer):
 		if identifier:
 			if person.identifier and person.identifier != identifier:
 				raise serializers.ValidationError({"identifier": "Cannot replace the selected Person's identifier."})
-			if Person.objects.filter(identifier=identifier).exclude(pk=person.pk).exists():
+			if (
+				not is_bare_ror(identifier)
+				and Person.objects.filter(identifier=identifier).exclude(pk=person.pk).exists()
+			):
 				raise serializers.ValidationError({"identifier": "Identifier belongs to another Person."})
 			person.identifier = identifier
 		if rename:
@@ -377,7 +389,9 @@ class SubmissionSerializer(HssiSerializer):
 			})
 		person = matches[0]
 		identifier = self._validate_url(self._strip_string(data.get("identifier")))
-		if identifier and not person.identifier and not Person.objects.filter(identifier=identifier).exists():
+		if identifier and not person.identifier and (
+			is_bare_ror(identifier) or not Person.objects.filter(identifier=identifier).exists()
+		):
 			person.identifier = identifier
 			person.save()
 		return person

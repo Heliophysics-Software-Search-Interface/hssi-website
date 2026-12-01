@@ -15,6 +15,7 @@ from .models import (
 	Keyword,
 	License,
 	Organization,
+	Person,
 	ProgrammingLanguage,
 	Region,
 	Software,
@@ -476,6 +477,57 @@ class SoftwareDetailJsonLdTests(TestCase):
 		data = self._jsonld(software)
 		self.assertEqual(data["license"]["@id"], bsd.url)
 		self.assertNotIn("license", data["subjectOf"])
+
+	def test_top_level_identifiers_have_no_id(self):
+		"""Crawlers break when an identifier's @id repeats the top-level @id (ESIP)."""
+		doi = "https://doi.org/10.5281/zenodo.5377318"
+		software = self._publish_software(
+			software_name="Has DOI", persistent_identifier=doi,
+		)
+		data = self._jsonld(software)
+		self.assertEqual(data["@id"], doi)
+		self.assertEqual(data["identifier"][0], {
+			"@type": "PropertyValue",
+			"url": doi,
+			"propertyID": "https://registry.identifiers.org/registry/doi",
+			"value": "doi:10.5281/zenodo.5377318",
+		})
+		for identifier in data["identifier"]:
+			self.assertNotIn("@id", identifier)
+
+	def test_organization_author_with_bare_ror_link_has_no_identifier(self):
+		"""
+		A link to the ROR homepage marks an author as an organization without
+		giving it a ROR ID, so it's emitted with no @id or identifier.
+		"""
+		cu_boulder = Organization.objects.create(
+			name="University of Colorado Boulder",
+			identifier="https://ror.org/02ttsq026",
+		)
+		amgeo = Person.objects.create(
+			given_name="AMGeO", family_name="Collaboration",
+			identifier="https://ror.org/",
+		)
+		amgeo.affiliation.add(cu_boulder)
+		software = self._publish_software(software_name="AMGeO")
+		software.authors.add(amgeo)
+
+		self.assertEqual(self._jsonld(software)["author"]["@list"], [{
+			"@type": "Organization",
+			"name": "AMGeO Collaboration",
+			"parentOrganization": {
+				"@id": "https://ror.org/02ttsq026",
+				"@type": "Organization",
+				"name": "University of Colorado Boulder",
+				"identifier": {
+					"@id": "https://ror.org/02ttsq026",
+					"@type": "PropertyValue",
+					"url": "https://ror.org/02ttsq026",
+					"propertyID": "https://registry.identifiers.org/registry/ror",
+					"value": "ror:02ttsq026",
+				},
+			},
+		}])
 
 
 class SoftwareApiSlugLookupTests(TestCase):

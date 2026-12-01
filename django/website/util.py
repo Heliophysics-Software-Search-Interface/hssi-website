@@ -6,7 +6,7 @@ homepage filters.
 """
 
 import base64, re, typing, uuid
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from django.contrib.auth.models import AbstractUser, AnonymousUser
 from django.db.models import Model, Manager, ManyToManyField
@@ -299,3 +299,18 @@ def import_software_functioncategory_names(data: str = None):
 			field.add(funcat)
 		
 		software.save()
+
+def is_bare_ror(identifier: str | None) -> bool:
+	"""
+	True for a link to the ROR homepage rather than a specific ROR record. The
+	submission form's "Is Organization" checkbox fills it in for organization
+	authors with no ROR ID, so it marks an author as an organization but
+	doesn't identify which one.
+	"""
+	if not identifier:
+		return False
+	parsed = urlparse(identifier)
+	return (
+		parsed.netloc.lower().removeprefix("www.") == "ror.org"
+		and not parsed.path.strip("/")
+	)

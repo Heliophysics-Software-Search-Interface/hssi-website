@@ -18,6 +18,7 @@ from ..related import RelatedItem, RelatedItemType
 from ..software import Software, VerifiedSoftware
 from ..vocab import InstrObsType, InstrumentObservatory
 from ..base import HssiModel
+from ...util import is_bare_ror
 
 URL_TERMSET_DATASOURCE = "https://github.com/Heliophysics-Software-Search-Interface/HSSI-vocab/blob/main/jsonld/DataSources.json"
 """
@@ -122,7 +123,7 @@ class SoftwareSerializer(HssiSerializer):
 		return identifier
 
 	def _property_value(
-		self, 
+		self,
 		identifier: str | None, 
 		name: str | None = None
 	) -> dict[str, Any] | None:
@@ -151,7 +152,7 @@ class SoftwareSerializer(HssiSerializer):
 			"@type": "Organization",
 			"name": org.name,
 		}
-		if org.identifier:
+		if org.identifier and not is_bare_ror(org.identifier):
 			data["@id"] = org.identifier
 			data["identifier"] = (
 				self._property_value(org.identifier)
@@ -175,7 +176,7 @@ class SoftwareSerializer(HssiSerializer):
 				"@type": "Organization",
 				"name": person.fullName,
 			}
-			if person.identifier:
+			if person.identifier and not is_bare_ror(person.identifier):
 				data["@id"] = person.identifier
 				data["identifier"] = self._property_value(person.identifier)
 			if affiliations:
@@ -188,7 +189,7 @@ class SoftwareSerializer(HssiSerializer):
 			"givenName": person.given_name,
 			"familyName": person.family_name,
 		}
-		if person.identifier:
+		if person.identifier and not is_bare_ror(person.identifier):
 			data["@id"] = person.identifier
 			data["identifier"] = self._property_value(person.identifier)
 		if affiliations:
@@ -462,6 +463,9 @@ class SoftwareSerializer(HssiSerializer):
 			),
 		)
 		if json_identifier:
+			# Crawlers break when an identifier's @id repeats the top-level @id
+			# (ESIP), so top-level identifiers never carry one.
+			json_identifier.pop("@id", None)
 			json_identifiers.append(json_identifier)
 		json_identifiers.append({
 			"@type": "PropertyValue",

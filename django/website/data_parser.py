@@ -11,6 +11,7 @@ from datetime import date
 from django.utils import timezone
 
 from .forms.names import *
+from .util import is_bare_ror
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -282,8 +283,10 @@ def parse_person(
 		return person_match
 	except: person_match = None
 
-	# if not, see if we can match an author with the same identifier
-	if person_identifier: 
+	# if not, see if we can match an author with the same identifier. Every
+	# organization author without a ROR ID shares the bare ROR link, so that
+	# link doesn't identify one and each gets its own Person.
+	if person_identifier and not is_bare_ror(person_identifier):
 		person_match = Person.objects.filter(identifier=person_identifier).first()
 
 	# if there's an author match, no need to create a new object

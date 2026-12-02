@@ -18,7 +18,6 @@ TIMEOUT = 15
 PAGES = {
 	"AMGeO": ("https://ccmc.gsfc.nasa.gov/models/AMGeO~3/", r"Version (\d[\d.]*) was deployed"),
 	"Autoplot": ("https://autoplot.org/latest/", r"Autoplot Application \((v\w+)\)"),
-	"IGRF-14": ("https://zenodo.org/records/14012302/latest", r"\| Version (v\d+)"),
 	"SPEDAS (Space Physics Environment Data Analysis System)": ("https://spedas.org/downloads/", r"spedas_(\d+_\d+)\.zip"),
 }
 
@@ -96,15 +95,22 @@ def pypi_release(software: Software) -> Release | None:
 	return None
 
 def zenodo_release(software: Software) -> Release | None:
-	"""The version of the newest record in the Zenodo version family of the software's DOI."""
+	"""The version of the newest record in the Zenodo version family of the software's DOI,
+	or, for a record without one when HSSI lists a version like "v2", its number in that family as Zenodo shows it."""
 	match = re.search(r"zenodo\.(\d+)", software.persistent_identifier or "")
 	if not match:
 		return None
 	time.sleep(1)  # Zenodo allows 133 requests a minute, and each lookup makes two
-	response = requests.get(f"https://zenodo.org/api/records/{match[1]}/versions/latest", timeout=TIMEOUT)
+	response = requests.get(
+		f"https://zenodo.org/api/records/{match[1]}/versions/latest",
+		headers={"Accept": "application/vnd.inveniordm.v1+json"},
+		timeout=TIMEOUT,
+	)
 	response.raise_for_status()
 	record = response.json()
 	version = record["metadata"].get("version") or ""
+	if not version and (listed := software.latest_version()) and re.fullmatch(r"v\d+", listed.number):
+		version = f"v{record['versions']['index']}"
 	return Release(version, record["links"]["self_html"]) if is_stable(version) else None
 
 def page_release(software: Software) -> Release | None:

@@ -32,7 +32,7 @@ PYPI_NAMES = {
 	"The CCMC Kamodo Analysis Suite": "kamodo-ccmc",
 }
 
-# Zenodo version families whose records declare no version, by the record ID in the software's DOI.
+# Zenodo version families whose records declare no version, by the family's ID (the number in its concept DOI).
 # Their versions are read the way Zenodo's record pages number them: v1, v2, and so on.
 ZENODO_NUMBERED = {
 	"14012302",  # IGRF-14
@@ -115,7 +115,7 @@ def zenodo_release(software: Software) -> Release | None:
 	response.raise_for_status()
 	record = response.json()
 	version = record["metadata"].get("version") or ""
-	if not version and match[1] in ZENODO_NUMBERED:
+	if not version and (record.get("parent") or {}).get("id") in ZENODO_NUMBERED:
 		version = f"v{record['versions']['index']}"
 	return Release(version, record["links"]["self_html"]) if is_stable(version) else None
 

@@ -190,15 +190,22 @@ class SourceTests(TestCase):
 	@mock.patch(f"{COMMAND}.time.sleep")
 	@mock.patch(f"{COMMAND}.requests.get")
 	def test_zenodo_release_numbers_an_unversioned_record_only_in_zenodo_numbered(self, get, sleep):
-		get.return_value = response(data={
-			"metadata": {}, "versions": {"index": 3, "is_latest": True}, "links": {"self_html": "https://zenodo.org/records/14218999"},
-		})
-		igrf = make_software("IGRF-14", "v2", persistent_identifier="https://doi.org/10.5281/zenodo.14012302")
-		self.assertEqual(zenodo_release(igrf), Release("v3", "https://zenodo.org/records/14218999"))
-		self.assertEqual(get.call_args.kwargs["headers"], {"Accept": "application/vnd.inveniordm.v1+json"})
+		def latest(family: dict | None) -> requests.Response:
+			record = {"metadata": {}, "versions": {"index": 3, "is_latest": True}, "links": {"self_html": "https://zenodo.org/records/14218999"}}
+			return response(data=record | ({"parent": family} if family else {}))
 
-		unrelated = make_software("Unrelated", "v2", persistent_identifier="https://doi.org/10.5281/zenodo.789099")
-		self.assertIsNone(zenodo_release(unrelated))
+		get.return_value = latest({"id": "14012302"})
+		for doi in ("10.5281/zenodo.14012302", "10.5281/zenodo.14218973"):
+			with self.subTest(doi=doi):
+				igrf = make_software("IGRF-14", "v2", persistent_identifier=f"https://doi.org/{doi}")
+				self.assertEqual(zenodo_release(igrf), Release("v3", "https://zenodo.org/records/14218999"))
+				self.assertEqual(get.call_args.kwargs["headers"], {"Accept": "application/vnd.inveniordm.v1+json"})
+
+		for family in ({"id": "789098"}, None):
+			with self.subTest(family=family):
+				get.return_value = latest(family)
+				unrelated = make_software("Unrelated", "v2", persistent_identifier="https://doi.org/10.5281/zenodo.789099")
+				self.assertIsNone(zenodo_release(unrelated))
 
 	@mock.patch.dict(f"{COMMAND}.PAGES", {"Autoplot": ("https://autoplot.org/latest/", r"Autoplot Application \((v\w+)\)")})
 	@mock.patch(f"{COMMAND}.requests.get")

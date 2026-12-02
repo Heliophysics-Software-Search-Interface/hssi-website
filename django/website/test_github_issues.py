@@ -186,20 +186,19 @@ class SourceTests(TestCase):
 		self.assertIsNone(zenodo_release(make_software("Unpublished")))
 		get.assert_not_called()
 
+	@mock.patch(f"{COMMAND}.ZENODO_NUMBERED", {"14012302"})
 	@mock.patch(f"{COMMAND}.time.sleep")
 	@mock.patch(f"{COMMAND}.requests.get")
-	def test_zenodo_release_numbers_an_unversioned_record_when_hssi_lists_a_version_like_v2(self, get, sleep):
+	def test_zenodo_release_numbers_an_unversioned_record_only_in_zenodo_numbered(self, get, sleep):
 		get.return_value = response(data={
 			"metadata": {}, "versions": {"index": 3, "is_latest": True}, "links": {"self_html": "https://zenodo.org/records/14218999"},
 		})
-		doi = "https://doi.org/10.5281/zenodo.14012302"
-		software = make_software("IGRF-14", "v2", persistent_identifier=doi)
-		self.assertEqual(zenodo_release(software), Release("v3", "https://zenodo.org/records/14218999"))
+		igrf = make_software("IGRF-14", "v2", persistent_identifier="https://doi.org/10.5281/zenodo.14012302")
+		self.assertEqual(zenodo_release(igrf), Release("v3", "https://zenodo.org/records/14218999"))
 		self.assertEqual(get.call_args.kwargs["headers"], {"Accept": "application/vnd.inveniordm.v1+json"})
 
-		for version in ("0.6.2", "v1.0", ""):
-			with self.subTest(version=version):
-				self.assertIsNone(zenodo_release(make_software("Unversioned", version, persistent_identifier=doi)))
+		unrelated = make_software("Unrelated", "v2", persistent_identifier="https://doi.org/10.5281/zenodo.789099")
+		self.assertIsNone(zenodo_release(unrelated))
 
 	@mock.patch.dict(f"{COMMAND}.PAGES", {"Autoplot": ("https://autoplot.org/latest/", r"Autoplot Application \((v\w+)\)")})
 	@mock.patch(f"{COMMAND}.requests.get")

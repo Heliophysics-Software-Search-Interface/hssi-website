@@ -224,6 +224,12 @@ export abstract class Widget {
 		if(notify && this.parentField) this.parentField.onValueChanged.triggerEvent();
 	}
 
+	/**
+	 * Called with a model row after the parent field's subfields are filled
+	 * from it, for widgets that read row fields no subfield holds.
+	 */
+	public onRowFilled(row: JSONObject): void { }
+
 	/** return the element that the user interacts with for inputing data */
 	public abstract getInputElement(): AnyInputElement;
 

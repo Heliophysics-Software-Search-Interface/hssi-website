@@ -27,7 +27,12 @@ class Person(HssiModel):
 	family_name = models.CharField(max_length=LEN_NAME, null=False, blank=False, default="")
 	"""Family (last) name."""
 	identifier = models.URLField(blank=True, null=True)
-	"""Identifier URL, typically an ORCID."""
+	"""Identifier URL, typically an ORCID, or a ROR ID for an organization."""
+	is_organization = models.BooleanField(default=False, db_default=False)
+	"""
+	Whether the author is an organization, such as a collaboration or team,
+	rather than a person. `save` sets it for a ROR identifier.
+	"""
 	affiliation: Manager[Organization] = models.ManyToManyField(
 		Organization, 
 		blank=True, 
@@ -41,12 +46,23 @@ class Person(HssiModel):
 		Given and family name joined by a space; setting it splits on the first
 		word.
 		"""
-		return f"{self.given_name} {self.family_name}"
+		return f"{self.given_name} {self.family_name}".strip()
 
 	@fullName.setter
 	def fullName(self, value: str):
 		self.given_name = value.split()[0]
 		self.family_name = value.removeprefix(self.given_name).strip()
+
+	def save(self, *args, **kwargs):
+		"""
+		Marks a `Person` with a ROR identifier as an organization. The bare ROR
+		link (`is_bare_ror`) marks one too, but isn't kept as its identifier.
+		"""
+		if is_ror(self.identifier):
+			self.is_organization = True
+			if is_bare_ror(self.identifier):
+				self.identifier = None
+		super().save(*args, **kwargs)
 
 	# specified for intellisense, defined in other models
 	softwares: models.Manager['Software']

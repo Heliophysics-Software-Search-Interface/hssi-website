@@ -358,6 +358,13 @@ otherwise fall back to matching on a combination of `givenName` + `familyName`
 * `identifier` - url
 * `affiliation` - array of [`Organization`](#organization) objects
 
+An author that is an organization, such as a collaboration or team, is a
+`Person` too, with its name split between `givenName` and `familyName`. A ROR
+ID as its `identifier` marks it as an organization. So does the bare link
+`https://ror.org/`, for an organization with no ROR ID: the link isn't stored
+as the identifier, and matches an organization with the same name and no
+identifier.
+
 Two more fields are rejected here. Only an update's authors accept them, with
 `PATCH /api/data/software/{id}/` (see the
 [Submission API reference](../docs/api_reference/submission_api.md#patch-apidatasoftwareid)):

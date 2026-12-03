@@ -529,6 +529,31 @@ class SoftwareDetailJsonLdTests(TestCase):
 			},
 		}])
 
+	def test_author_marked_as_organization_keeps_its_own_identifier(self):
+		citation = "https://github.com/sunpy/sunpy/blob/main/CITATION.cff"
+		software = self._publish_software(software_name="SunPy")
+		software.authors.add(
+			Person.objects.create(
+				given_name="SunPy", family_name="Community",
+				identifier=citation, is_organization=True,
+			),
+			Person.objects.create(given_name="Ada", family_name="Lovelace"),
+		)
+		community, ada = self._jsonld(software)["author"]["@list"]
+		self.assertEqual(
+			[community["@type"], community["name"], community["@id"]],
+			["Organization", "SunPy Community", citation],
+		)
+		self.assertEqual(ada, {"@type": "Person", "givenName": "Ada", "familyName": "Lovelace"})
+
+	def test_organization_author_without_given_name_has_no_leading_space(self):
+		hao = Person.objects.create(
+			family_name="NCAR High Altitude Observatory", identifier="https://ror.org/03773p874",
+		)
+		software = self._publish_software(software_name="TIEGCM")
+		software.authors.add(hao)
+		self.assertEqual(self._jsonld(software)["author"]["@list"][0]["name"], "NCAR High Altitude Observatory")
+
 
 class SoftwareApiSlugLookupTests(TestCase):
 	"""Slug-keyed lookups on /api/view/ and /api/data/ resolve or 404."""

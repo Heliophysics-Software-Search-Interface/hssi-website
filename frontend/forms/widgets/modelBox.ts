@@ -245,6 +245,7 @@ export class ModelBox extends Widget {
 					else subfield.fillField(jsonValue, false, true);
 				}
 			}
+			for(const subfield of subfields) subfield.widget?.onRowFilled(jsonData);
 			this.rowFetchAbort = null;
 		});
 		promise.catch(err => console.error(err));

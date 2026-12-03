@@ -300,6 +300,12 @@ def import_software_functioncategory_names(data: str = None):
 		
 		software.save()
 
+def is_ror(identifier: str | None) -> bool:
+	"""True for a link to ROR, whether to a specific record or just the homepage."""
+	if not identifier:
+		return False
+	return urlparse(identifier).netloc.lower().removeprefix("www.") == "ror.org"
+
 def is_bare_ror(identifier: str | None) -> bool:
 	"""
 	True for a link to the ROR homepage rather than a specific ROR record. The
@@ -307,10 +313,4 @@ def is_bare_ror(identifier: str | None) -> bool:
 	authors with no ROR ID, so it marks an author as an organization but
 	doesn't identify which one.
 	"""
-	if not identifier:
-		return False
-	parsed = urlparse(identifier)
-	return (
-		parsed.netloc.lower().removeprefix("www.") == "ror.org"
-		and not parsed.path.strip("/")
-	)
+	return is_ror(identifier) and not urlparse(identifier).path.strip("/")

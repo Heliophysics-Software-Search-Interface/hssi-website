@@ -16,7 +16,7 @@ TIMEOUT = 15
 # Software whose versions appear on a web page that the other sources don't read,
 # by HSSI name: the page, and a pattern matching each version on it.
 PAGES = {
-	"AMGeO": ("https://ccmc.gsfc.nasa.gov/models/AMGeO~3/", r"Version (\d[\d.]*) was deployed"),
+	"AMGeO": ("https://ccmc.gsfc.nasa.gov/change-log/", r"AMGeO (?:model )?version (\d[\d.]*)"),
 	"Autoplot": ("https://autoplot.org/latest/", r"Autoplot Application \((v\w+)\)"),
 	"SPEDAS (Space Physics Environment Data Analysis System)": ("https://spedas.org/downloads/", r"spedas_(\d+_\d+)\.zip"),
 }

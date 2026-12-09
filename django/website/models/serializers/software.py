@@ -163,14 +163,11 @@ class SoftwareSerializer(HssiSerializer):
 		data = { key: value for key, value in data.items() if value is not None }
 		return data
 
-	def _person_is_org(self, person: Person) -> bool:
-		return bool(person.identifier and "ror.org" in person.identifier)
-
 	def _person_jsonld(self, person: Person) -> dict[str, Any]:
 		affiliations = self._as_list(
 			self._organization_jsonld(org) for org in person.affiliation.all()
 		)
-		if self._person_is_org(person):
+		if person.is_organization:
 			data: dict[str, Any] = {
 				"@id": None,
 				"@type": "Organization",

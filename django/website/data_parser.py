@@ -284,7 +284,7 @@ def parse_person(
 	except: person_match = None
 
 	# if not, see if we can match an author with the same identifier. Every
-	# organization author without a ROR ID shares the bare ROR link, so that
+	# organization author without a ROR ID sends the bare ROR link, so that
 	# link doesn't identify one and each gets its own Person.
 	if person_identifier and not is_bare_ror(person_identifier):
 		person_match = Person.objects.filter(identifier=person_identifier).first()

@@ -1,5 +1,18 @@
 {% extends 'website/categorized_resources.html' %} 
 
+{% block title %}Heliophysics Software Search Interface (HSSI){% endblock %}
+
+{% block seo_description %}
+	<meta name="description" content="Discover software for heliophysics and solar research. Search by topic, instrument, or capability and find code, documentation, and citation details.">
+{% endblock %}
+
+{% block head %}
+	{{ block.super }}
+	{% if not request.GET %}
+		<link rel="canonical" href="https://hssi.hsdcloud.org/">
+	{% endif %}
+{% endblock %}
+
 {% block page_description %}
 
 	<p class="welcome main-text">
